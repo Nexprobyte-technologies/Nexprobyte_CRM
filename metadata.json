@@ -1,0 +1,6 @@
+{
+  "name": "Nexprobyte Technologies CRM",
+  "description": "Premium Sales CRM for Nexprobyte Technologies — manage leads, payments, development handover, attendance, payroll, and company accounts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
