@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, AccessTime, Edit, Close } from '@mui/icons-material';
+import { Check, AccessTime, Edit, Close, FilterList } from '@mui/icons-material';
 import { Pagination } from './Pagination';
 import { PUNCH_ORDER, PUNCH_WINDOWS } from '../constants/branding';
 import type {
@@ -62,6 +62,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [roleFilter, setRoleFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [page, setPage] = useState(1);
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
   const [summaryMonth, setSummaryMonth] = useState(getCurrentMonthStr());
 
   // Owner Edit Modal/Panel
@@ -200,7 +201,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
             DAILY SCHEDULE &amp; BREAK TRACKER
           </p>
-          <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Attendance</h2>
+          <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Attendance</h2>
         </div>
         <div className="flex flex-wrap gap-2">
           <span className="chip bg-[var(--soft)] text-[var(--navy)]">Today: {today}</span>
@@ -521,7 +522,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
       {/* Attendance History */}
       <div className="card p-5">
-        <h3 className="text-lg font-black">Attendance History</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-black">Attendance History</h3>
+          <button type="button" onClick={() => setShowAdvFilter(true)} className="btn bg-[var(--navy)] text-white">
+            <FilterList sx={{ fontSize: 17 }} /> Advanced Filter
+          </button>
+        </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <input
             type="date"
@@ -636,7 +642,52 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           </table>
         </div>
       </div>
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="rounded-lg border p-1.5 cursor-pointer" style={{ borderColor: 'var(--line)' }}>
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div><label className="label">Date</label><input type="date" className="input" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} /></div>
+              <div>
+                <label className="label">Employee</label>
+                <select className="input" value={empFilter} onChange={(e) => setEmpFilter(e.target.value)}>
+                  <option value="All">All Employees</option>
+                  {activeStaff.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Role</label>
+                <select className="input" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                  <option value="All">All Roles</option>
+                  {Array.from(new Set(activeStaff.map((s) => s.role))).map((r) => (<option key={r} value={r}>{r}</option>))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Status</label>
+                <select className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                  <option value="All">All Statuses</option>
+                  <option value="Present">Present</option>
+                  <option value="Late">Late</option>
+                  <option value="Half Day">Half Day</option>
+                  <option value="Absent">Absent</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => { setDateFilter(''); setEmpFilter('All'); setRoleFilter('All'); setStatusFilter('All'); }} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>Clear</button>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="btn bg-[var(--orange)] text-white">Apply Filters</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Pagination total={filteredHistory.length} page={page} onPageChange={setPage} />
     </section>
   );
 };
+

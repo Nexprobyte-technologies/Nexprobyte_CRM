@@ -108,7 +108,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               />
             </div>
             <h1
-              className="mt-5 text-[clamp(24px,6vw,30px)] font-black leading-tight tracking-tight"
+              className="mt-5 text-[clamp(20px,5vw,26px)] font-black leading-tight tracking-tight"
               style={{ color: 'var(--navy)' }}
             >
               Nexprobyte Technologies CRM
@@ -325,3 +325,4 @@ export const LoginView: React.FC<LoginViewProps> = ({
     </div>
   );
 };
+

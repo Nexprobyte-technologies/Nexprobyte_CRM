@@ -29,7 +29,7 @@ export const DeveloperBoardView: React.FC<DeveloperBoardViewProps> = ({
         <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
           ENGINEERING DELIVERY
         </p>
-        <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Developer Board</h2>
+        <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Developer Board</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
           Paid and partial-payment deals handed over for execution.
         </p>
@@ -113,3 +113,4 @@ export const DeveloperBoardView: React.FC<DeveloperBoardViewProps> = ({
     </section>
   );
 };
+

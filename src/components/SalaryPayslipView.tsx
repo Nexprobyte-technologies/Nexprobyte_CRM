@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download } from '@mui/icons-material';
+import { Download, FilterList, Close } from '@mui/icons-material';
 import { Pagination } from './Pagination';
 import type {
   AttendanceRecord,
@@ -57,6 +57,8 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
   const isOwner = user.role === 'Owner';
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [page, setPage] = useState(1);
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [advFilter, setAdvFilter] = useState({ name: '', role: 'All' });
   const [draftSettings, setDraftSettings] = useState<
     Record<string, { monthlySalary: string; lateDeduction: string }>
   >({});
@@ -128,7 +130,16 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
     setPage(1);
   }, [month]);
 
-  const pagedPayroll = payrollRows.slice((page - 1) * 10, page * 10);
+  const filteredPayroll = useMemo(() => {
+    const a = advFilter;
+    return payrollRows.filter((r) => {
+      if (a.name.trim() && !r.emp.name.toLowerCase().includes(a.name.trim().toLowerCase())) return false;
+      if (a.role !== 'All' && r.emp.role !== a.role) return false;
+      return true;
+    });
+  }, [payrollRows, advFilter]);
+
+  const pagedPayroll = filteredPayroll.slice((page - 1) * 10, page * 10);
 
   const handleDownloadPayslip = async (row: (typeof payrollRows)[number]) => {
     const saved = await onRecordPayslip({
@@ -206,7 +217,7 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
             PAYROLL &amp; PAYSLIPS
           </p>
-          <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Salary &amp; Payslip</h2>
+          <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Salary &amp; Payslip</h2>
         </div>
         <input
           type="month"
@@ -214,6 +225,9 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
           value={month}
           onChange={(e) => setMonth(e.target.value)}
         />
+        <button type="button" onClick={() => setShowAdvFilter(true)} className="btn bg-[var(--navy)] text-white">
+          <FilterList sx={{ fontSize: 17 }} /> Advanced Filter
+        </button>
       </div>
 
       {isOwner && (
@@ -372,7 +386,7 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
           </table>
         </div>
       </div>
-      <Pagination total={payrollRows.length} page={page} onPageChange={setPage} />
+      <Pagination total={filteredPayroll.length} page={page} onPageChange={setPage} />
 
       {payslips.length > 0 && (
         <div className="card p-5">
@@ -392,6 +406,34 @@ export const SalaryPayslipView: React.FC<SalaryPayslipViewProps> = ({
           </div>
         </div>
       )}
+
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="rounded-lg border p-1.5 cursor-pointer" style={{ borderColor: 'var(--line)' }}>
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div><label className="label">Employee Name</label><input className="input" value={advFilter.name} onChange={(e) => setAdvFilter({ ...advFilter, name: e.target.value })} /></div>
+              <div>
+                <label className="label">Role</label>
+                <select className="input" value={advFilter.role} onChange={(e) => setAdvFilter({ ...advFilter, role: e.target.value })}>
+                  <option value="All">All</option>
+                  {Array.from(new Set(payrollRows.map((r) => r.emp.role))).map((r) => (<option key={r} value={r}>{r}</option>))}
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setAdvFilter({ name: '', role: 'All' })} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>Clear</button>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="btn bg-[var(--orange)] text-white">Apply Filters</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
+

@@ -352,7 +352,7 @@ export default function App() {
         {activeTab === 'Dashboard' && (
           <DashboardView
             user={crm.user}
-            leads={crm.leads}
+            allLeads={crm.leads}
             allLeadsForRevenue={crm.leads}
             onNavigateTab={setActiveTab}
             onOpenAddLead={() => {
@@ -391,6 +391,15 @@ export default function App() {
                 `Stage updated to ${nextStatus}.`
               );
             }}
+            onDeleteLead={async (leadId) => {
+              await runMutation(() => apiDelete(`/api/crm/leads/${leadId}`), 'Lead deleted.');
+            }}
+            onBulkDeleteLeads={async (ids) => {
+              await runMutation(
+                () => apiPost('/api/crm/leads/bulk-delete', { ids }),
+                `${ids.length} lead(s) deleted.`
+              );
+            }}
             onSelectLead={(lead) => setSelectedLeadId(lead.id)}
             onNotify={notify}
           />
@@ -419,6 +428,12 @@ export default function App() {
                 () => apiPost<{ lead: LeadRecord; bootstrap: CrmBootstrapPayload }>('/api/crm/db-leads/convert', { idx })
               );
               notify(`${res.lead.company} converted to CRM lead (${res.lead.id}).`);
+            }}
+            onBulkDeleteDbLeads={async (indices) => {
+              await runMutation(
+                () => apiPost('/api/crm/db-leads/bulk-delete', { indices }),
+                `${indices.length} row(s) deleted.`
+              );
             }}
             onNotify={notify}
           />

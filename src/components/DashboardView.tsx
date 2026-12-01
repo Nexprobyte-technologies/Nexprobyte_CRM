@@ -1,11 +1,11 @@
-import React from 'react';
-import { ArrowForward, CheckCircle, Code, CreditCard, CurrencyRupee, Lock, Chat, Add, TrendingUp, People } from '@mui/icons-material';
+import React, { useMemo, useState } from 'react';
+import { ArrowForward, CheckCircle, Code, CreditCard, CurrencyRupee, Lock, Chat, Add, TrendingUp, People, FilterList, Close } from '@mui/icons-material';
 import type { LeadRecord, UserAccount } from '../types/crm';
 import { formatINR, stageColor } from '../utils/crm';
 
 interface DashboardViewProps {
   user: UserAccount;
-  leads: LeadRecord[];
+  allLeads: LeadRecord[];
   allLeadsForRevenue: LeadRecord[];
   onNavigateTab: (tab: string) => void;
   onOpenAddLead: () => void;
@@ -14,7 +14,7 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
-  leads,
+  allLeads,
   allLeadsForRevenue,
   onNavigateTab,
   onOpenAddLead,
@@ -24,28 +24,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const isSalesExec = user.role === 'Sales Executive';
   const isDeveloper = user.role === 'Developer';
 
-  const totalRevenue = allLeadsForRevenue
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [advFilter, setAdvFilter] = useState({
+    name: '',
+    company: '',
+    status: 'All',
+    executive: '',
+    requirement: 'All',
+    source: 'All',
+    minAmount: '',
+    maxAmount: '',
+    date: '',
+  });
+
+  const filteredLeads = useMemo(() => {
+    const a = advFilter;
+    return allLeads.filter((l) => {
+      if (a.name.trim() && !l.name.toLowerCase().includes(a.name.trim().toLowerCase())) return false;
+      if (a.company.trim() && !l.company.toLowerCase().includes(a.company.trim().toLowerCase())) return false;
+      if (a.status !== 'All' && l.status !== a.status) return false;
+      if (a.executive.trim() && l.executive !== a.executive.trim()) return false;
+      if (a.requirement !== 'All' && l.requirement !== a.requirement) return false;
+      if (a.source !== 'All' && l.source !== a.source) return false;
+      if (a.minAmount.trim() && !(l.amount >= (Number(a.minAmount) || 0))) return false;
+      if (a.maxAmount.trim() && !(l.amount <= (Number(a.maxAmount) || Infinity))) return false;
+      if (a.date.trim()) {
+        const d = a.date.trim().toLowerCase();
+        if (!(l.eta || '').toLowerCase().includes(d) && !(l.remarks || []).some((r) => (r.at || '').toLowerCase().includes(d)))
+          return false;
+      }
+      return true;
+    });
+  }, [allLeads, advFilter]);
+
+  const totalRevenue = filteredLeads
     .filter((l) => l.paymentStatus === 'Paid' || l.paymentStatus === 'Partial')
     .reduce((acc, l) => acc + (l.paymentStatus === 'Paid' ? l.amount : Math.round(l.amount * 0.5)), 0);
 
   const kpis = [
     {
       label: 'Total Leads',
-      value: leads.length,
+      value: filteredLeads.length,
       sub: isSalesExec ? 'Leads assigned to you' : 'All leads in the pipeline',
       icon: <People sx={{ fontSize: 20 }} />,
       color: 'var(--blue)',
     },
     {
       label: 'In Progress',
-      value: leads.filter((l) => !['Delivered', 'New Lead'].includes(l.status)).length,
+      value: filteredLeads.filter((l) => !['Delivered', 'New Lead'].includes(l.status)).length,
       sub: 'Active conversations',
       icon: <TrendingUp sx={{ fontSize: 20 }} />,
       color: 'var(--orange)',
     },
     {
       label: 'Deal Closed',
-      value: leads.filter((l) =>
+      value: filteredLeads.filter((l) =>
         ['Client Approved', 'Payment', 'Handed to Development', 'Development', 'Testing', 'Delivered'].includes(
           l.status
         )
@@ -56,14 +89,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
     {
       label: 'Payment Received',
-      value: leads.filter((l) => l.paymentStatus === 'Paid').length,
+      value: filteredLeads.filter((l) => l.paymentStatus === 'Paid').length,
       sub: 'Paid deals',
       icon: <CreditCard sx={{ fontSize: 20 }} />,
       color: 'var(--navy)',
     },
     {
       label: 'With Development',
-      value: leads.filter((l) => ['Handed to Development', 'Development', 'Testing'].includes(l.status)).length,
+      value: filteredLeads.filter((l) => ['Handed to Development', 'Development', 'Testing'].includes(l.status)).length,
       sub: 'Build in progress',
       icon: <Code sx={{ fontSize: 20 }} />,
       color: 'var(--purple)',
@@ -88,7 +121,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span className="chip bg-white/15 text-[var(--gold-soft)]">
             WELCOME, {user.role.toUpperCase()} • {user.name}
           </span>
-          <h2 className="mt-4 text-[clamp(28px,5vw,52px)] font-black leading-[.95]">
+          <h2 className="mt-4 text-[clamp(24px,4vw,34px)] font-black leading-[.95]">
             Manage sales with clarity.
             <br />
             <span className="text-[var(--gold-bright)]">Close deals with confidence.</span>
@@ -103,6 +136,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Add sx={{ fontSize: 18 }} /> Add New Lead
               </button>
             )}
+            <button type="button" onClick={() => setShowAdvFilter(true)} className="btn bg-white text-[var(--navy)]">
+              <FilterList sx={{ fontSize: 18 }} /> Advanced Filter
+            </button>
             {isOwner && (
               <button
                 type="button"
@@ -149,11 +185,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <section className="mt-6 grid gap-5 lg:grid-cols-2">
         <div className="card p-5 sm:p-6">
           <h3 className="text-lg font-black">Leads by Stage</h3>
-          <p className="mt-1 text-xs text-[var(--muted)]">Distribution of leads across pipeline stages.</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">Distribution of filteredLeads across pipeline stages.</p>
           <div className="mt-5 space-y-3">
             {(() => {
               const stages = ['New Lead', 'In Discussion', 'Follow-up', 'Quotation Sent', 'Client Approved', 'Payment', 'Development', 'Testing', 'Delivered'];
-              const counts = stages.map((s) => leads.filter((l) => l.status === s).length);
+              const counts = stages.map((s) => filteredLeads.filter((l) => l.status === s).length);
               const max = Math.max(1, ...counts);
               return stages.map((s, i) => (
                 <div key={s} className="flex items-center gap-3">
@@ -178,10 +214,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <h3 className="text-lg font-black">Payment Status</h3>
           <p className="mt-1 text-xs text-[var(--muted)]">Paid vs pending deals.</p>
           {(() => {
-            const paid = leads.filter((l) => l.paymentStatus === 'Paid').length;
-            const partial = leads.filter((l) => l.paymentStatus === 'Partial').length;
-            const pending = leads.length - paid - partial;
-            const total = Math.max(1, leads.length);
+            const paid = filteredLeads.filter((l) => l.paymentStatus === 'Paid').length;
+            const partial = filteredLeads.filter((l) => l.paymentStatus === 'Partial').length;
+            const pending = filteredLeads.length - paid - partial;
+            const total = Math.max(1, filteredLeads.length);
             const paidDeg = (paid / total) * 360;
             const partialDeg = (partial / total) * 360;
             return (
@@ -229,7 +265,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
           <div className="mt-5 space-y-3">
-            {leads.slice(0, 4).map((lead) => (
+            {filteredLeads.slice(0, 4).map((lead) => (
               <button
                 key={lead.id}
                 type="button"
@@ -260,9 +296,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </button>
             ))}
-            {leads.length === 0 && (
+            {filteredLeads.length === 0 && (
               <div className="rounded-2xl bg-[var(--bg)] p-6 text-center">
-                <p className="font-black">No leads yet. Add your first lead.</p>
+                <p className="font-black">No filteredLeads yet. Add your first lead.</p>
                 <p className="mt-1 text-sm text-[var(--muted)]">
                   Create a lead to start the pipeline. A Deal ID will be generated automatically.
                 </p>
@@ -317,6 +353,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </section>
+
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="rounded-lg border p-1.5 cursor-pointer" style={{ borderColor: 'var(--line)' }}>
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div><label className="label">Name</label><input className="input" value={advFilter.name} onChange={(e) => setAdvFilter({ ...advFilter, name: e.target.value })} /></div>
+              <div><label className="label">Company</label><input className="input" value={advFilter.company} onChange={(e) => setAdvFilter({ ...advFilter, company: e.target.value })} /></div>
+              <div>
+                <label className="label">Status</label>
+                <select className="input" value={advFilter.status} onChange={(e) => setAdvFilter({ ...advFilter, status: e.target.value })}>
+                  <option value="All">All</option>
+                  {['New Lead', 'In Discussion', 'Follow-up', 'Quotation Sent', 'Client Approved', 'Payment', 'Handed to Development', 'Development', 'Testing', 'Delivered'].map((s) => (<option key={s} value={s}>{s}</option>))}
+                </select>
+              </div>
+              <div><label className="label">Executive</label><input className="input" value={advFilter.executive} onChange={(e) => setAdvFilter({ ...advFilter, executive: e.target.value })} /></div>
+              <div>
+                <label className="label">Requirement</label>
+                <select className="input" value={advFilter.requirement} onChange={(e) => setAdvFilter({ ...advFilter, requirement: e.target.value })}>
+                  <option value="All">All</option>
+                  {['Website', 'App', 'Billing Software', 'CRM', 'Logo', 'Digital Marketing'].map((r) => (<option key={r} value={r}>{r}</option>))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Source</label>
+                <select className="input" value={advFilter.source} onChange={(e) => setAdvFilter({ ...advFilter, source: e.target.value })}>
+                  <option value="All">All</option>
+                  {['WhatsApp', 'Instagram', 'Referral', 'Google', 'Walk-in'].map((s) => (<option key={s} value={s}>{s}</option>))}
+                </select>
+              </div>
+              <div><label className="label">Min Amount ₹</label><input type="number" className="input" value={advFilter.minAmount} onChange={(e) => setAdvFilter({ ...advFilter, minAmount: e.target.value })} /></div>
+              <div><label className="label">Max Amount ₹</label><input type="number" className="input" value={advFilter.maxAmount} onChange={(e) => setAdvFilter({ ...advFilter, maxAmount: e.target.value })} /></div>
+              <div><label className="label">Date (ETA / Remark)</label><input type="date" className="input" value={advFilter.date} onChange={(e) => setAdvFilter({ ...advFilter, date: e.target.value })} /></div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setAdvFilter({ name: '', company: '', status: 'All', executive: '', requirement: 'All', source: 'All', minAmount: '', maxAmount: '', date: '' })} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>Clear</button>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="btn bg-[var(--orange)] text-white">Apply Filters</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
+
+

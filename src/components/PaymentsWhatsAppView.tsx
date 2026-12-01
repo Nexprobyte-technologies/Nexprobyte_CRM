@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Code, ContentCopy, Download, Chat } from '@mui/icons-material';
+import { Code, ContentCopy, Download, Chat, FilterList, Close } from '@mui/icons-material';
 import { WHATSAPP_TEMPLATES } from '../constants/branding';
 import type { LeadRecord } from '../types/crm';
 import { downloadTextFile, formatINR, normalizeIndianPhone } from '../utils/crm';
@@ -21,6 +21,16 @@ export const PaymentsWhatsAppView: React.FC<PaymentsWhatsAppViewProps> = ({
   const [selectedTemplateIdx, setSelectedTemplateIdx] = useState(0);
   const [page, setPage] = useState(1);
   const [customMessage, setCustomMessage] = useState(WHATSAPP_TEMPLATES[0].text);
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [advFilter, setAdvFilter] = useState({
+    name: '',
+    company: '',
+    phone: '',
+    status: 'All',
+    paymentStatus: 'All',
+    minAmount: '',
+    maxAmount: '',
+  });
 
   const approvedDeals = useMemo(
     () =>
@@ -36,7 +46,22 @@ export const PaymentsWhatsAppView: React.FC<PaymentsWhatsAppViewProps> = ({
     setPage(1);
   }, [leads]);
 
-  const pagedDeals = approvedDeals.slice((page - 1) * 10, page * 10);
+  const filteredApproved = useMemo(() => {
+    const a = advFilter;
+    return approvedDeals.filter((l) => {
+      if (a.name.trim() && !l.name.toLowerCase().includes(a.name.trim().toLowerCase())) return false;
+      if (a.company.trim() && !l.company.toLowerCase().includes(a.company.trim().toLowerCase()))
+        return false;
+      if (a.phone.trim() && !l.phone.includes(a.phone.trim())) return false;
+      if (a.status !== 'All' && l.status !== a.status) return false;
+      if (a.paymentStatus !== 'All' && l.paymentStatus !== a.paymentStatus) return false;
+      if (a.minAmount.trim() && !(l.amount >= (Number(a.minAmount) || 0))) return false;
+      if (a.maxAmount.trim() && !(l.amount <= (Number(a.maxAmount) || Infinity))) return false;
+      return true;
+    });
+  }, [approvedDeals, advFilter]);
+
+  const pagedDeals = filteredApproved.slice((page - 1) * 10, page * 10);
 
   const selectedLead = leads.find((l) => l.id === selectedLeadId) || leads[0] || null;
   const waPhone = selectedLead ? normalizeIndianPhone(selectedLead.phone) : '';
@@ -66,6 +91,13 @@ export const PaymentsWhatsAppView: React.FC<PaymentsWhatsAppViewProps> = ({
             <option value="Full">Full</option>
             <option value="Milestone">Milestone</option>
           </select>
+          <button
+            type="button"
+            onClick={() => setShowAdvFilter(true)}
+            className="btn bg-[var(--navy)] text-white"
+          >
+            <FilterList sx={{ fontSize: 17 }} /> Advanced Filter
+          </button>
         </div>
 
         <div className="mt-4 space-y-3">
@@ -159,12 +191,12 @@ export const PaymentsWhatsAppView: React.FC<PaymentsWhatsAppViewProps> = ({
               </div>
             );
           })}
-          {approvedDeals.length === 0 && (
+          {filteredApproved.length === 0 && (
             <div className="rounded-2xl bg-[var(--bg)] p-6 text-center text-sm text-[var(--muted)]">
               No Client Approved deals yet. Move a lead to Client Approved or Payment stage first.
             </div>
           )}
-          <Pagination total={approvedDeals.length} page={page} onPageChange={setPage} />
+          <Pagination total={filteredApproved.length} page={page} onPageChange={setPage} />
         </div>
       </div>
 
@@ -258,6 +290,53 @@ export const PaymentsWhatsAppView: React.FC<PaymentsWhatsAppViewProps> = ({
           </button>
         </div>
       </div>
+
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="rounded-lg border p-1.5 cursor-pointer" style={{ borderColor: 'var(--line)' }}>
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div><label className="label">Name</label><input className="input" value={advFilter.name} onChange={(e) => setAdvFilter({ ...advFilter, name: e.target.value })} /></div>
+              <div><label className="label">Company</label><input className="input" value={advFilter.company} onChange={(e) => setAdvFilter({ ...advFilter, company: e.target.value })} /></div>
+              <div><label className="label">Phone</label><input className="input" value={advFilter.phone} onChange={(e) => setAdvFilter({ ...advFilter, phone: e.target.value })} /></div>
+              <div>
+                <label className="label">Status</label>
+                <select className="input" value={advFilter.status} onChange={(e) => setAdvFilter({ ...advFilter, status: e.target.value })}>
+                  <option value="All">All</option>
+                  {['Client Approved', 'Payment', 'Handed to Development', 'Development', 'Testing', 'Delivered'].map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Payment Status</label>
+                <select className="input" value={advFilter.paymentStatus} onChange={(e) => setAdvFilter({ ...advFilter, paymentStatus: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Partial">Partial</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Not Started">Not Started</option>
+                </select>
+              </div>
+              <div><label className="label">Min Amount ₹</label><input type="number" className="input" value={advFilter.minAmount} onChange={(e) => setAdvFilter({ ...advFilter, minAmount: e.target.value })} /></div>
+              <div><label className="label">Max Amount ₹</label><input type="number" className="input" value={advFilter.maxAmount} onChange={(e) => setAdvFilter({ ...advFilter, maxAmount: e.target.value })} /></div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setAdvFilter({ name: '', company: '', phone: '', status: 'All', paymentStatus: 'All', minAmount: '', maxAmount: '' })} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>Clear</button>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="btn bg-[var(--orange)] text-white">Apply Filters</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
+

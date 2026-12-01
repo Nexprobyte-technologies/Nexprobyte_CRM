@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { TableChart, Description, Add, Search } from '@mui/icons-material';
+import { TableChart, Description, Add, Search, FilterList, Close } from '@mui/icons-material';
 import { LEAD_STAGES } from '../constants/branding';
 import type { DbLeadRow, LeadRecord, UserAccount } from '../types/crm';
 import { formatINR, parseCsvText, parsePdfLeadsText, stageColor } from '../utils/crm';
@@ -24,6 +24,8 @@ interface LeadsViewProps {
   }) => Promise<void>;
   onImportToDb: (rows: DbLeadRow[], originLabel: string) => Promise<void>;
   onChangeLeadStage: (leadId: string, nextStatus: string) => Promise<void>;
+  onDeleteLead: (leadId: string) => Promise<void>;
+  onBulkDeleteLeads: (ids: string[]) => Promise<void>;
   onSelectLead: (lead: LeadRecord) => void;
   onNotify: (msg: string) => void;
 }
@@ -38,6 +40,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   onAddManualLead,
   onImportToDb,
   onChangeLeadStage,
+  onDeleteLead,
+  onBulkDeleteLeads,
   onSelectLead,
   onNotify,
 }) => {
@@ -57,6 +61,24 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [execFilter, setExecFilter] = useState('All');
   const [stageFilter, setStageFilter] = useState('All');
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Advanced filter popup state
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [advFilter, setAdvFilter] = useState({
+    dateFrom: '',
+    dateTo: '',
+    name: '',
+    company: '',
+    email: '',
+    phone: '',
+    executive: '',
+    status: 'All',
+    requirement: 'All',
+    source: 'All',
+    minAmount: '',
+    maxAmount: '',
+  });
 
   // Excel import state
   const excelInputRef = useRef<HTMLInputElement>(null);
@@ -87,17 +109,43 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return leads.filter(
-      (l) =>
-        (execFilter === 'All' || l.executive === execFilter) &&
-        (stageFilter === 'All' || l.status === stageFilter) &&
-        (!q || `${l.name} ${l.company} ${l.id} ${l.phone}`.toLowerCase().includes(q))
-    );
-  }, [leads, search, execFilter, stageFilter]);
+    const a = advFilter;
+    return leads.filter((l) => {
+      if (!(execFilter === 'All' || l.executive === execFilter)) return false;
+      if (!(stageFilter === 'All' || l.status === stageFilter)) return false;
+      if (q && !`${l.name} ${l.company} ${l.id} ${l.phone} ${l.email || ''}`.toLowerCase().includes(q))
+        return false;
+
+      // Advanced filters
+      if (a.dateFrom.trim() || a.dateTo.trim()) {
+        const dates = [(l.eta || ''), ...(l.remarks || []).map((r) => r.at || '')].filter(Boolean);
+        const ok = dates.some((d) => {
+          const val = d.slice(0, 10);
+          if (a.dateFrom.trim() && val < a.dateFrom.trim()) return false;
+          if (a.dateTo.trim() && val > a.dateTo.trim()) return false;
+          return true;
+        });
+        if (!ok) return false;
+      }
+      if (a.name.trim() && !l.name.toLowerCase().includes(a.name.trim().toLowerCase())) return false;
+      if (a.company.trim() && !l.company.toLowerCase().includes(a.company.trim().toLowerCase()))
+        return false;
+      if (a.email.trim() && !(l.email || '').toLowerCase().includes(a.email.trim().toLowerCase()))
+        return false;
+      if (a.phone.trim() && !l.phone.includes(a.phone.trim())) return false;
+      if (a.executive.trim() && l.executive !== a.executive.trim()) return false;
+      if (a.status !== 'All' && l.status !== a.status) return false;
+      if (a.requirement !== 'All' && l.requirement !== a.requirement) return false;
+      if (a.source !== 'All' && l.source !== a.source) return false;
+      if (a.minAmount.trim() && !(l.amount >= (Number(a.minAmount) || 0))) return false;
+      if (a.maxAmount.trim() && !(l.amount <= (Number(a.maxAmount) || Infinity))) return false;
+      return true;
+    });
+  }, [leads, search, execFilter, stageFilter, advFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [leads, search, execFilter, stageFilter]);
+  }, [leads, search, execFilter, stageFilter, advFilter]);
 
   const pagedLeads = filtered.slice((page - 1) * 10, page * 10);
 
@@ -194,7 +242,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
             LEADS &amp; PIPELINE
           </p>
-          <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Customers &amp; Leads</h2>
+          <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Customers &amp; Leads</h2>
         </div>
         {canAddLead && (
           <button
@@ -510,29 +558,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         </div>
       )}
 
-      <div className="scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setStageFilter('All')}
-          className={`chip border cursor-pointer ${stageFilter === 'All' ? 'tab-active' : ''}`}
-          style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
-        >
-          All ({leads.length})
-        </button>
-        {LEAD_STAGES.map((stage) => (
-          <button
-            key={stage}
-            type="button"
-            onClick={() => setStageFilter(stage)}
-            className={`chip border cursor-pointer ${stageFilter === stage ? 'tab-active' : ''}`}
-            style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
-          >
-            {stage} ({leads.filter((l) => l.status === stage).length})
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 grid gap-2 md:grid-cols-[1fr_150px_180px]">
+      <div className="mt-3 grid gap-2 md:grid-cols-[1fr_150px_180px_auto]">
         <label className="relative block">
           <Search className="absolute left-3 top-3 text-[var(--muted)]" sx={{ fontSize: 18 }} />
           <input
@@ -558,7 +584,77 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          onClick={() => setShowAdvFilter(true)}
+          className="btn bg-[var(--navy)] text-white"
+        >
+          <FilterList sx={{ fontSize: 17 }} /> Advanced Filter
+          {Object.values(advFilter).some((v) => v && v !== 'All') && (
+            <span className="ml-1 rounded-full bg-[var(--orange)] px-1.5 text-[10px] font-black">
+              {Object.values(advFilter).filter((v) => v && v !== 'All').length}
+            </span>
+          )}
+        </button>
       </div>
+
+      {selectedIds.size > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+          <span className="text-sm font-bold">{selectedIds.size} selected</span>
+          <select
+            className="input w-auto"
+            defaultValue=""
+            onChange={async (e) => {
+              const status = e.target.value;
+              if (!status) return;
+              for (const id of selectedIds) {
+                await onChangeLeadStage(id, status);
+              }
+              setSelectedIds(new Set());
+              e.target.value = '';
+            }}
+          >
+            <option value="">Change Stage...</option>
+            {LEAD_STAGES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={async () => {
+              const ids = Array.from(selectedIds);
+              await onBulkDeleteLeads(ids);
+              setSelectedIds(new Set());
+            }}
+            className="btn bg-[var(--danger)] text-white"
+          >
+            Delete Selected
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const rows = leads.filter((l) => selectedIds.has(l.id));
+              const header = ['Deal ID', 'Name', 'Company', 'Phone', 'Email', 'Status', 'Executive', 'Amount'];
+              const csv = [header.join(','), ...rows.map((r) => [r.id, r.name, r.company, r.phone, r.email || '', r.status, r.executive, r.amount].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'leads-selected.csv';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="btn bg-[var(--navy)] text-white"
+          >
+            Download XLS/CSV
+          </button>
+          <button type="button" onClick={() => setSelectedIds(new Set())} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>
+            Clear
+          </button>
+        </div>
+      )}
 
       <div
         className="mt-3 overflow-hidden rounded-[20px] border"
@@ -568,6 +664,18 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead style={{ background: 'var(--navy)', color: 'white' }}>
               <tr>
+                <th className="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={pagedLeads.length > 0 && pagedLeads.every((l) => selectedIds.has(l.id))}
+                    onChange={(e) => {
+                      const next = new Set(selectedIds);
+                      if (e.target.checked) pagedLeads.forEach((l) => next.add(l.id));
+                      else pagedLeads.forEach((l) => next.delete(l.id));
+                      setSelectedIds(next);
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Requirement</th>
                 <th className="px-4 py-3">Amount</th>
@@ -580,6 +688,18 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <tbody>
               {pagedLeads.map((lead) => (
                 <tr key={lead.id} className="border-t" style={{ borderColor: 'var(--line)' }}>
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(lead.id)}
+                      onChange={(e) => {
+                        const next = new Set(selectedIds);
+                        if (e.target.checked) next.add(lead.id);
+                        else next.delete(lead.id);
+                        setSelectedIds(next);
+                      }}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <b className="[overflow-wrap:anywhere]">{lead.name}</b>
                     <div className="text-xs text-[var(--muted)] [overflow-wrap:anywhere]">
@@ -641,7 +761,200 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </table>
         </div>
       </div>
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button
+                type="button"
+                onClick={() => setShowAdvFilter(false)}
+                className="rounded-lg border p-1.5 cursor-pointer"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Filter leads by date, name, mail, phone and more. Leave blank to ignore.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="label">Date From (ETA / Remark)</label>
+                <input
+                  type="date"
+                  className="input"
+                  value={advFilter.dateFrom}
+                  onChange={(e) => setAdvFilter({ ...advFilter, dateFrom: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Date To (ETA / Remark)</label>
+                <input
+                  type="date"
+                  className="input"
+                  value={advFilter.dateTo}
+                  onChange={(e) => setAdvFilter({ ...advFilter, dateTo: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Name</label>
+                <input
+                  className="input"
+                  value={advFilter.name}
+                  onChange={(e) => setAdvFilter({ ...advFilter, name: e.target.value })}
+                  placeholder="Customer name"
+                />
+              </div>
+              <div>
+                <label className="label">Company</label>
+                <input
+                  className="input"
+                  value={advFilter.company}
+                  onChange={(e) => setAdvFilter({ ...advFilter, company: e.target.value })}
+                  placeholder="Company"
+                />
+              </div>
+              <div>
+                <label className="label">Email / Mail</label>
+                <input
+                  className="input"
+                  value={advFilter.email}
+                  onChange={(e) => setAdvFilter({ ...advFilter, email: e.target.value })}
+                  placeholder="Email address"
+                />
+              </div>
+              <div>
+                <label className="label">Phone</label>
+                <input
+                  className="input"
+                  value={advFilter.phone}
+                  onChange={(e) => setAdvFilter({ ...advFilter, phone: e.target.value })}
+                  placeholder="Phone number"
+                />
+              </div>
+              <div>
+                <label className="label">Executive</label>
+                <select
+                  className="input"
+                  value={advFilter.executive}
+                  onChange={(e) => setAdvFilter({ ...advFilter, executive: e.target.value })}
+                >
+                  <option value="">All Executives</option>
+                  {executives.map((ex) => (
+                    <option key={ex} value={ex}>
+                      {ex}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Status</label>
+                <select
+                  className="input"
+                  value={advFilter.status}
+                  onChange={(e) => setAdvFilter({ ...advFilter, status: e.target.value })}
+                >
+                  <option value="All">All Stages</option>
+                  {LEAD_STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Requirement</label>
+                <select
+                  className="input"
+                  value={advFilter.requirement}
+                  onChange={(e) => setAdvFilter({ ...advFilter, requirement: e.target.value })}
+                >
+                  <option value="All">All</option>
+                  {['Website', 'App', 'Billing Software', 'CRM', 'Logo', 'Digital Marketing'].map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Source</label>
+                <select
+                  className="input"
+                  value={advFilter.source}
+                  onChange={(e) => setAdvFilter({ ...advFilter, source: e.target.value })}
+                >
+                  <option value="All">All</option>
+                  {['WhatsApp', 'Instagram', 'Referral', 'Google', 'Walk-in'].map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Min Amount ₹</label>
+                <input
+                  type="number"
+                  className="input"
+                  value={advFilter.minAmount}
+                  onChange={(e) => setAdvFilter({ ...advFilter, minAmount: e.target.value })}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="label">Max Amount ₹</label>
+                <input
+                  type="number"
+                  className="input"
+                  value={advFilter.maxAmount}
+                  onChange={(e) => setAdvFilter({ ...advFilter, maxAmount: e.target.value })}
+                  placeholder="Any"
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setAdvFilter({
+                    dateFrom: '',
+                    dateTo: '',
+                    name: '',
+                    company: '',
+                    email: '',
+                    phone: '',
+                    executive: '',
+                    status: 'All',
+                    requirement: 'All',
+                    source: 'All',
+                    minAmount: '',
+                    maxAmount: '',
+                  })
+                }
+                className="btn bg-[var(--surface)] border"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdvFilter(false)}
+                className="btn bg-[var(--orange)] text-white"
+              >
+                Apply Filters
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Pagination total={filtered.length} page={page} onPageChange={setPage} />
     </section>
   );
 };
+

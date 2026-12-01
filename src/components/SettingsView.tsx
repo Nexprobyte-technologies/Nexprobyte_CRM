@@ -72,7 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
           SYSTEM PREFERENCES
         </p>
-        <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Settings</h2>
+        <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Settings</h2>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -295,3 +295,4 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     </section>
   );
 };
+

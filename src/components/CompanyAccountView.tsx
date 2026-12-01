@@ -257,7 +257,7 @@ export const CompanyAccountView: React.FC<CompanyAccountViewProps> = ({
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
             OWNER LEDGER &amp; ALLOWANCES
           </p>
-          <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Company Account</h2>
+          <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Company Account</h2>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={exportCsv} className="btn bg-[var(--navy)] text-white">
@@ -702,3 +702,4 @@ export const CompanyAccountView: React.FC<CompanyAccountViewProps> = ({
     </section>
   );
 };
+

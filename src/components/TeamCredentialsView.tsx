@@ -162,7 +162,7 @@ export const TeamCredentialsView: React.FC<TeamCredentialsViewProps> = ({
         <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
           OWNER ACCESS CONTROL
         </p>
-        <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Team &amp; Credentials</h2>
+        <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Team &amp; Credentials</h2>
       </div>
 
       {recentCredential && (
@@ -565,3 +565,4 @@ export const TeamCredentialsView: React.FC<TeamCredentialsViewProps> = ({
     </section>
   );
 };
+

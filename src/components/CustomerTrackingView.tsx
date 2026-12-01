@@ -131,3 +131,4 @@ export const CustomerTrackingView: React.FC<CustomerTrackingViewProps> = ({
     </section>
   );
 };
+

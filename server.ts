@@ -558,6 +558,52 @@ async function startServer() {
     res.json({ bootstrap: buildBootstrapPayload(nextStore, user) });
   });
 
+  app.delete('/api/crm/leads/:id', requireAuth, async (req, res) => {
+    const { user, store } = req.auth!;
+    if (user.role === 'Customer') {
+      res.status(403).json({ error: 'Customers cannot delete leads.' });
+      return;
+    }
+    const leadId = req.params.id;
+    const existing = store.leads.find((l) => l.id === leadId);
+    if (!existing) {
+      res.status(404).json({ error: 'Lead not found.' });
+      return;
+    }
+    if (user.role === 'Sales Executive' && existing.executive !== user.name && existing.executive !== user.email) {
+      res.status(403).json({ error: 'You can only delete leads assigned to you.' });
+      return;
+    }
+    const nextStore = await updateStore((draft) => {
+      draft.leads = draft.leads.filter((l) => l.id !== leadId);
+      draft.dbLeads = draft.dbLeads.filter((r) => r.contact !== existing.name || r.phone !== existing.phone);
+      draft.dbTotal = draft.dbLeads.length;
+    });
+    res.json({ bootstrap: buildBootstrapPayload(nextStore, user) });
+  });
+
+  app.post('/api/crm/leads/bulk-delete', requireAuth, async (req, res) => {
+    const { user, store } = req.auth!;
+    if (user.role === 'Customer') {
+      res.status(403).json({ error: 'Customers cannot delete leads.' });
+      return;
+    }
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) {
+      res.status(400).json({ error: 'No lead ids provided.' });
+      return;
+    }
+    const nextStore = await updateStore((draft) => {
+      const toDelete = new Set(ids);
+      draft.leads = draft.leads.filter((l) => {
+        if (!toDelete.has(l.id)) return true;
+        if (user.role === 'Sales Executive' && l.executive !== user.name && l.executive !== user.email) return true;
+        return false;
+      });
+    });
+    res.json({ bootstrap: buildBootstrapPayload(nextStore, user) });
+  });
+
   app.post('/api/crm/leads/:id/remarks', requireAuth, async (req, res) => {
     const { user, store } = req.auth!;
     if (user.role === 'Customer') {
@@ -695,6 +741,31 @@ async function startServer() {
     });
 
     res.json({ lead: createdLead, bootstrap: buildBootstrapPayload(nextStore, user) });
+  });
+
+  app.post('/api/crm/db-leads/bulk-delete', requireAuth, async (req, res) => {
+    const { user, store } = req.auth!;
+    const perms = getRolePermissions(store, user.role);
+    if (user.role !== 'Owner' && !perms.viewLeadsDb && !perms.addLeads) {
+      res.status(403).json({ error: 'Permission required.' });
+      return;
+    }
+    const indices = Array.isArray(req.body?.indices) ? req.body.indices.map(Number) : [];
+    if (!indices.length) {
+      res.status(400).json({ error: 'No row indices provided.' });
+      return;
+    }
+    const nextStore = await updateStore((draft) => {
+      const sorted = ([...new Set(indices.map(Number))] as number[]).sort((a, b) => b - a);
+      for (const idx of sorted) {
+        const i = idx as number;
+        if (Number.isInteger(i) && i >= 0 && i < draft.dbLeads.length) {
+          draft.dbLeads.splice(i, 1);
+        }
+      }
+      draft.dbTotal = draft.dbLeads.length;
+    });
+    res.json({ bootstrap: buildBootstrapPayload(nextStore, user) });
   });
 
   // --- TEAM & ROLES (OWNER ONLY) ---

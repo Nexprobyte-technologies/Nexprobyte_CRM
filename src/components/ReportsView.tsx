@@ -28,7 +28,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ leads }) => {
         <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
           OWNER ANALYTICS
         </p>
-        <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Reports</h2>
+        <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Reports</h2>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -104,3 +104,4 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ leads }) => {
     </section>
   );
 };
+

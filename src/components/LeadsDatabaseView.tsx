@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Chat, Phone, Search, Upload } from '@mui/icons-material';
+import { Chat, Phone, Search, Upload, FilterList, Close } from '@mui/icons-material';
 import type { DbLeadRow } from '../types/crm';
 import { normalizeIndianPhone, parseCsvText } from '../utils/crm';
 
@@ -10,6 +10,7 @@ interface LeadsDatabaseViewProps {
   convertedDb: Record<string, string>;
   onImportCsvRows: (rows: DbLeadRow[], fileName: string, total: number) => Promise<void>;
   onConvertRow: (idx: number) => Promise<void>;
+  onBulkDeleteDbLeads: (indices: number[]) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -20,6 +21,7 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
   convertedDb,
   onImportCsvRows,
   onConvertRow,
+  onBulkDeleteDbLeads,
   onNotify,
 }) => {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -27,6 +29,17 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
   const [stateFilter, setStateFilter] = useState('All');
   const [cityFilter, setCityFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [selectedIdx, setSelectedIdx] = useState<Set<number>>(new Set());
+  const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [advFilter, setAdvFilter] = useState({
+    company: '',
+    contact: '',
+    email: '',
+    phone: '',
+    city: '',
+    state: '',
+    origin: 'All',
+  });
   const [importing, setImporting] = useState(false);
   const [progressCount, setProgressCount] = useState(0);
   const [parseError, setParseError] = useState('');
@@ -42,15 +55,26 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const c = cityFilter.trim().toLowerCase();
+    const a = advFilter;
     return dbLeads
       .map((row, idx) => ({ ...row, _idx: idx }))
-      .filter(
-        (r) =>
-          (stateFilter === 'All' || r.state === stateFilter) &&
-          (!c || r.city.toLowerCase().includes(c)) &&
-          (!q || `${r.company} ${r.contact} ${r.city} ${r.phone} ${r.email}`.toLowerCase().includes(q))
-      );
-  }, [dbLeads, search, stateFilter, cityFilter]);
+      .filter((r) => {
+        if (!(stateFilter === 'All' || r.state === stateFilter)) return false;
+        if (c && !r.city.toLowerCase().includes(c)) return false;
+        if (q && !`${r.company} ${r.contact} ${r.city} ${r.phone} ${r.email}`.toLowerCase().includes(q))
+          return false;
+        if (a.company.trim() && !r.company.toLowerCase().includes(a.company.trim().toLowerCase()))
+          return false;
+        if (a.contact.trim() && !r.contact.toLowerCase().includes(a.contact.trim().toLowerCase()))
+          return false;
+        if (a.email.trim() && !r.email.toLowerCase().includes(a.email.trim().toLowerCase())) return false;
+        if (a.phone.trim() && !r.phone.includes(a.phone.trim())) return false;
+        if (a.city.trim() && !r.city.toLowerCase().includes(a.city.trim().toLowerCase())) return false;
+        if (a.state.trim() && !r.state.toLowerCase().includes(a.state.trim().toLowerCase())) return false;
+        if (a.origin !== 'All' && (r.origin || 'CSV') !== a.origin) return false;
+        return true;
+      });
+  }, [dbLeads, search, stateFilter, cityFilter, advFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / 10));
   const safePage = Math.min(page, totalPages);
@@ -131,7 +155,7 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--orange)]">
             BULK PROSPECT DATA
           </p>
-          <h2 className="mt-1 text-[clamp(26px,4vw,38px)] font-black">Leads Storage</h2>
+          <h2 className="mt-1 text-[clamp(22px,3.5vw,30px)] font-black">Leads Storage</h2>
         </div>
         <div>
           <input
@@ -190,7 +214,7 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
         </div>
       </div>
 
-      <div className="mt-4 grid gap-2 md:grid-cols-[1fr_190px_190px]">
+      <div className="mt-4 grid gap-2 md:grid-cols-[220px_140px_140px_auto]">
         <label className="relative block">
           <Search className="absolute left-3 top-3 text-[var(--muted)]" sx={{ fontSize: 18 }} />
           <input
@@ -228,6 +252,50 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
           }}
         />
       </div>
+      <button
+        type="button"
+        onClick={() => setShowAdvFilter(true)}
+        className="btn bg-[var(--navy)] text-white"
+      >
+        <FilterList sx={{ fontSize: 17 }} /> Advanced Filter
+      </button>
+
+      {selectedIdx.size > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+          <span className="text-sm font-bold">{selectedIdx.size} selected</span>
+          <button
+            type="button"
+            onClick={async () => {
+              await onBulkDeleteDbLeads(Array.from(selectedIdx));
+              setSelectedIdx(new Set());
+            }}
+            className="btn bg-[var(--danger)] text-white"
+          >
+            Delete Selected
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const rows = filtered.filter((r) => selectedIdx.has(r._idx!));
+              const header = ['Company', 'Contact', 'Designation', 'Email', 'Phone', 'City', 'State', 'Origin'];
+              const csv = [header.join(','), ...rows.map((r) => [r.company, r.contact, r.designation, r.email, r.phone, r.city, r.state, r.origin || 'CSV'].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'leads-storage-selected.csv';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="btn bg-[var(--navy)] text-white"
+          >
+            Download XLS/CSV
+          </button>
+          <button type="button" onClick={() => setSelectedIdx(new Set())} className="btn bg-[var(--surface)] border" style={{ borderColor: 'var(--line)' }}>
+            Clear
+          </button>
+        </div>
+      )}
 
       <div
         className="mt-4 overflow-hidden rounded-[20px] border"
@@ -237,6 +305,18 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
           <table className="w-full min-w-[980px] text-left text-sm">
             <thead style={{ background: 'var(--navy)', color: 'white' }}>
               <tr>
+                <th className="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={pageRows.length > 0 && pageRows.every((r) => selectedIdx.has(r._idx!))}
+                    onChange={(e) => {
+                      const next = new Set(selectedIdx);
+                      if (e.target.checked) pageRows.forEach((r) => next.add(r._idx!));
+                      else pageRows.forEach((r) => next.delete(r._idx!));
+                      setSelectedIdx(next);
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-3">Company</th>
                 <th className="px-4 py-3">Contact &amp; Designation</th>
                 <th className="px-4 py-3">Phone &amp; Email</th>
@@ -254,6 +334,18 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
 
                 return (
                   <tr key={key} className="border-t" style={{ borderColor: 'var(--line)' }}>
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIdx.has(row._idx!)}
+                        onChange={(e) => {
+                          const next = new Set(selectedIdx);
+                          if (e.target.checked) next.add(row._idx!);
+                          else next.delete(row._idx!);
+                          setSelectedIdx(next);
+                        }}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <b className="[overflow-wrap:anywhere]">{row.company || '—'}</b>
                       {row.website && (
@@ -339,6 +431,74 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
         </div>
       </div>
 
+      {showAdvFilter && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            className="w-full max-w-2xl rounded-2xl border p-5 shadow-2xl"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black">Advanced Filter</h3>
+              <button
+                type="button"
+                onClick={() => setShowAdvFilter(false)}
+                className="rounded-lg border p-1.5 cursor-pointer"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                <Close sx={{ fontSize: 16 }} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="label">Company</label>
+                <input className="input" value={advFilter.company} onChange={(e) => setAdvFilter({ ...advFilter, company: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Contact / Name</label>
+                <input className="input" value={advFilter.contact} onChange={(e) => setAdvFilter({ ...advFilter, contact: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Email / Mail</label>
+                <input className="input" value={advFilter.email} onChange={(e) => setAdvFilter({ ...advFilter, email: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Phone</label>
+                <input className="input" value={advFilter.phone} onChange={(e) => setAdvFilter({ ...advFilter, phone: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">City</label>
+                <input className="input" value={advFilter.city} onChange={(e) => setAdvFilter({ ...advFilter, city: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">State</label>
+                <input className="input" value={advFilter.state} onChange={(e) => setAdvFilter({ ...advFilter, state: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Origin</label>
+                <select className="input" value={advFilter.origin} onChange={(e) => setAdvFilter({ ...advFilter, origin: e.target.value })}>
+                  <option value="All">All</option>
+                  <option value="CSV">CSV</option>
+                  <option value="Manual">Manual</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvFilter({ company: '', contact: '', email: '', phone: '', city: '', state: '', origin: 'All' })}
+                className="btn bg-[var(--surface)] border"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                Clear
+              </button>
+              <button type="button" onClick={() => setShowAdvFilter(false)} className="btn bg-[var(--orange)] text-white">
+                Apply Filters
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-between">
           <p className="text-xs font-bold text-[var(--muted)]">
@@ -368,3 +528,4 @@ export const LeadsDatabaseView: React.FC<LeadsDatabaseViewProps> = ({
     </section>
   );
 };
+
